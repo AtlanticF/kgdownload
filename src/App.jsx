@@ -2,15 +2,18 @@ import { useState } from 'react';
 import Header from './components/sections/Header.jsx';
 import HeroForm from './components/sections/HeroForm.jsx';
 import VisualPanel from './components/sections/VisualPanel.jsx';
+import HistoryList from './components/sections/HistoryList.jsx';
 import Steps from './components/sections/Steps.jsx';
 import SiteFooter from './components/sections/SiteFooter.jsx';
 import { fetchSong } from './lib/api.js';
+import { clearHistory, readHistory, saveHistory } from './lib/history.js';
 
 export default function App() {
   const [status, setStatus] = useState('idle');
   const [song, setSong] = useState(null);
   const [error, setError] = useState('');
   const [musicUrl, setMusicUrl] = useState('');
+  const [history, setHistory] = useState(() => readHistory());
 
   async function handleSubmit(url) {
     setMusicUrl(url);
@@ -22,10 +25,27 @@ export default function App() {
       const data = await fetchSong(url);
       setSong(data);
       setStatus('success');
+      setHistory(saveHistory({ ...data, musicUrl: url }));
     } catch (caught) {
       setError(caught.message);
       setStatus('error');
     }
+  }
+
+  function handleSelectHistory(item) {
+    setMusicUrl(item.musicUrl);
+    setSong({
+      name: item.name,
+      singer: item.singer,
+      url: item.url,
+      cover: item.cover,
+    });
+    setStatus('success');
+    setError('');
+  }
+
+  function handleClearHistory() {
+    setHistory(clearHistory());
   }
 
   return (
@@ -41,6 +61,11 @@ export default function App() {
             musicUrl={musicUrl}
           />
         </div>
+        <HistoryList
+          items={history}
+          onSelect={handleSelectHistory}
+          onClear={handleClearHistory}
+        />
         <Steps />
       </main>
       <SiteFooter />

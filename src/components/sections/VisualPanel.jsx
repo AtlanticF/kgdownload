@@ -172,7 +172,19 @@ function SuccessState({ song, musicUrl }) {
         <p className="mt-1 text-sm text-muted">作者 · {song.singer}</p>
       </div>
 
-      <div className="flex w-full max-w-[300px] items-center gap-3">
+      <div className="flex w-full max-w-[330px] items-center gap-2.5">
+        <button
+          type="button"
+          onClick={togglePlay}
+          aria-label={isPlaying ? '暂停播放' : '播放音频'}
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent text-white transition-transform hover:scale-105"
+        >
+          {isPlaying ? (
+            <Pause size={13} weight="fill" aria-hidden="true" />
+          ) : (
+            <Play size={13} weight="fill" className="ml-0.5" aria-hidden="true" />
+          )}
+        </button>
         <span className="shrink-0 text-[11px] tabular-nums text-muted">
           {formatTime(currentTime)}
         </span>
@@ -184,7 +196,7 @@ function SuccessState({ song, musicUrl }) {
           value={currentTime}
           onChange={handleSeek}
           aria-label="播放进度"
-          className="h-1 w-full cursor-pointer appearance-none rounded-full bg-line accent-accent"
+          className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-line accent-accent"
         />
         <span className="shrink-0 text-[11px] tabular-nums text-muted">
           {formatTime(duration)}
@@ -299,7 +311,7 @@ export default function VisualPanel({ status, song, error, musicUrl }) {
           {status === 'loading' ? (
             <LoadingState />
           ) : status === 'success' && song ? (
-            <SuccessState song={song} musicUrl={musicUrl} />
+            <SuccessState key={musicUrl} song={song} musicUrl={musicUrl} />
           ) : status === 'error' ? (
             <ErrorState error={error} />
           ) : (

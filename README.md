@@ -27,7 +27,7 @@ npm run build && npm start
 `GET /api/song?music_url=...` 返回 `{ code, msg, data }`，`data` 含 `name / singer / url / cover`。
 只允许 `kg.qq.com`、`kg2.qq.com`、`node.kg.qq.com` 域名，`kg2.qq.com` 的 302 跳转目标同样按白名单校验；可用 `UPSTREAM_ALLOWLIST` 环境变量覆盖。
 
-结果面板可直接在页面内播放/暂停、拖动进度；点唱片中央切换播放。
+结果面板可直接在页面内播放/暂停、拖动进度；点唱片中央或进度条旁的小按钮都能切换播放。解析成功的作品会保存在浏览器 localStorage（最多 20 条），可在「最近解析」里恢复或清空。
 
 下载：`GET /api/download?music_url=...&format=m4a|mp3` 由服务端返回 `Content-Disposition: attachment`，文件名取歌名，浏览器点击即保存。`m4a` 直接转发上游音频，`mp3` 由服务端用 ffmpeg 实时转码成真正的 MP3。
 
