@@ -48,6 +48,14 @@ export function isAllowedHost(hostname, allowlist) {
   return allowlist.some((allowed) => allowed.trim().toLowerCase() === host);
 }
 
+export function safeFilename(name) {
+  const cleaned = String(name || '')
+    .replace(/[\/\\:*?"<>|\u0000-\u001f]/g, '_')
+    .trim()
+    .slice(0, 80);
+  return cleaned || 'audio';
+}
+
 export function parseSong(html) {
   const raw = extractJsonObject(html);
   if (!raw) return null;

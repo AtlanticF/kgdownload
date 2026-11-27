@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractJsonObject, isAllowedHost, parseSong } from './parser.js';
+import { extractJsonObject, isAllowedHost, parseSong, safeFilename } from './parser.js';
 
 const wrap = (payload) => `<script>window.__DATA__ = ${payload};</script>`;
 
@@ -63,4 +63,11 @@ test('域名白名单包含 kg2.qq.com，且跳转目标也按白名单校验', 
   assert.equal(isAllowedHost('KG2.QQ.COM', allowlist), true);
   assert.equal(isAllowedHost('kg2.qq.com.evil.com', allowlist), false);
   assert.equal(isAllowedHost('127.0.0.1', allowlist), false);
+});
+
+test('下载文件名清理非法字符并限制长度', () => {
+  assert.equal(safeFilename('等你下课 (with 杨瑞代)'), '等你下课 (with 杨瑞代)');
+  assert.equal(safeFilename('a/b:c*d?e"f<g>h|i'), 'a_b_c_d_e_f_g_h_i');
+  assert.equal(safeFilename('   '), 'audio');
+  assert.equal(safeFilename('x'.repeat(200)).length, 80);
 });

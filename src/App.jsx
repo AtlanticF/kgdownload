@@ -10,8 +10,10 @@ export default function App() {
   const [status, setStatus] = useState('idle');
   const [song, setSong] = useState(null);
   const [error, setError] = useState('');
+  const [musicUrl, setMusicUrl] = useState('');
 
   async function handleSubmit(url) {
+    setMusicUrl(url);
     setStatus('loading');
     setSong(null);
     setError('');
@@ -32,7 +34,12 @@ export default function App() {
       <main className="mx-auto max-w-[1400px] px-4 pb-20 pt-6 md:px-10 md:pt-12">
         <div className="grid items-center gap-14 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
           <HeroForm status={status} onSubmit={handleSubmit} />
-          <VisualPanel status={status} song={song} error={error} />
+          <VisualPanel
+            status={status}
+            song={song}
+            error={error}
+            musicUrl={musicUrl}
+          />
         </div>
         <Steps />
       </main>

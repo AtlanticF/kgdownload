@@ -1,7 +1,8 @@
 import express from 'express';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { isAllowedHost, parseSong } from './parser.js';
+import { isAllowedHost, parseSong, safeFilename } from './parser.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -49,6 +50,51 @@ async function fetchUpstream(startUrl, signal) {
   throw Object.assign(new Error('上游重定向次数过多'), { safe: true });
 }
 
+// 两个接口共用：作品链接 -> 歌曲信息
+async function resolveSong(raw, signal) {
+  let target;
+  try {
+    target = new URL(raw);
+  } catch {
+    return { message: '请输入正确的歌曲地址' };
+  }
+
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+    return { message: '请输入正确的歌曲地址' };
+  }
+
+  if (!isAllowedHost(target.hostname, ALLOWLIST)) {
+    return { message: '仅支持全民K歌（kg.qq.com / kg2.qq.com / node.kg.qq.com）的链接' };
+  }
+
+  let html;
+  try {
+    const upstream = await fetchUpstream(target, signal);
+    if (!upstream.ok) {
+      return { message: '歌曲页面暂时无法访问，请稍后重试' };
+    }
+    html = await upstream.text();
+  } catch (error) {
+    return {
+      message: error?.safe
+        ? error.message
+        : error?.name === 'AbortError'
+          ? '上游响应超时，请稍后重试'
+          : '请输入正确的歌曲地址',
+    };
+  }
+
+  const song = parseSong(html);
+  if (!song) {
+    return { message: '没有找到歌曲信息，请确认作品未被删除' };
+  }
+  if (!song.name || !song.singer || !song.url) {
+    return { message: '歌曲信息获取不完全！作品可能已被原作者删除' };
+  }
+
+  return { song };
+}
+
 app.disable('x-powered-by');
 
 // 保持与旧版 kgDownload.php 相同的响应外壳，前端只认 code / msg / data
@@ -62,53 +108,94 @@ app.get('/api/song', async (req, res) => {
   const raw = typeof req.query.music_url === 'string' ? req.query.music_url.trim() : '';
   if (!raw) return reply(res, 202, null);
 
-  let target;
-  try {
-    target = new URL(raw);
-  } catch {
-    return reply(res, 201, '请输入正确的歌曲地址');
-  }
-
-  if (target.protocol !== 'http:' && target.protocol !== 'https:') {
-    return reply(res, 201, '请输入正确的歌曲地址');
-  }
-
-  // 旧版把任意 URL 直接交给 cURL，这里限制域名，避免接口被当成内网探针
-  if (!isAllowedHost(target.hostname, ALLOWLIST)) {
-    return reply(res, 201, '仅支持全民K歌（kg.qq.com / kg2.qq.com / node.kg.qq.com）的链接');
-  }
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
 
-  let html;
   try {
-    const upstream = await fetchUpstream(target, controller.signal);
-
-    if (!upstream.ok) {
-      return reply(res, 201, '歌曲页面暂时无法访问，请稍后重试');
-    }
-    html = await upstream.text();
-  } catch (error) {
-    const message = error?.safe
-      ? error.message
-      : error?.name === 'AbortError'
-        ? '上游响应超时，请稍后重试'
-        : '请输入正确的歌曲地址';
-    return reply(res, 201, message);
+    const { song, message } = await resolveSong(raw, controller.signal);
+    if (!song) return reply(res, 201, message);
+    return reply(res, 200, '获取歌曲信息成功', song);
   } finally {
     clearTimeout(timer);
   }
+});
 
-  const song = parseSong(html);
-  if (!song) {
-    return reply(res, 201, '没有找到歌曲信息，请确认作品未被删除');
-  }
-  if (!song.name || !song.singer || !song.url) {
-    return reply(res, 201, '歌曲信息获取不完全！作品可能已被原作者删除');
+// 同源流式下载：浏览器拿不到跨域音频的 Content-Disposition，只能由服务端转发
+app.get('/api/download', async (req, res) => {
+  const raw = typeof req.query.music_url === 'string' ? req.query.music_url.trim() : '';
+  if (!raw) return reply(res, 202, '缺少作品链接');
+
+  const parseController = new AbortController();
+  const parseTimer = setTimeout(() => parseController.abort(), 15000);
+
+  let song;
+  let message;
+  try {
+    ({ song, message } = await resolveSong(raw, parseController.signal));
+  } finally {
+    clearTimeout(parseTimer);
   }
 
-  return reply(res, 200, '获取歌曲信息成功', song);
+  if (!song) return reply(res, 201, message);
+
+  // 音频地址来自服务端解析结果，仍要限制在全民K歌域名内
+  let audioUrl;
+  try {
+    audioUrl = new URL(song.url);
+  } catch {
+    return reply(res, 201, '音频地址无效');
+  }
+
+  const host = audioUrl.hostname.toLowerCase();
+  if (
+    (audioUrl.protocol !== 'http:' && audioUrl.protocol !== 'https:') ||
+    (host !== 'kg.qq.com' && !host.endsWith('.kg.qq.com'))
+  ) {
+    return reply(res, 201, '音频地址不受支持');
+  }
+
+  const audioController = new AbortController();
+  const audioTimer = setTimeout(() => audioController.abort(), 120000);
+
+  let audio;
+  try {
+    audio = await fetch(audioUrl, {
+      redirect: 'follow',
+      signal: audioController.signal,
+      headers: {
+        'user-agent': UPSTREAM_HEADERS['user-agent'],
+        referer: 'https://node.kg.qq.com/',
+      },
+    });
+    if (!audio.ok || !audio.body) throw new Error('audio unavailable');
+  } catch {
+    clearTimeout(audioTimer);
+    return reply(res, 201, '音频暂时无法下载，请稍后重试');
+  }
+
+  const filename = `${safeFilename(song.name)}.m4a`;
+  res.status(200);
+  res.setHeader('Content-Type', audio.headers.get('content-type') || 'audio/mpeg');
+  const length = audio.headers.get('content-length');
+  if (length) res.setHeader('Content-Length', length);
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="audio.m4a"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+  );
+  res.setHeader('Cache-Control', 'no-store');
+
+  const stream = Readable.fromWeb(audio.body);
+  stream.on('end', () => clearTimeout(audioTimer));
+  stream.on('error', () => {
+    clearTimeout(audioTimer);
+    res.destroy();
+  });
+  res.on('close', () => {
+    audioController.abort();
+    clearTimeout(audioTimer);
+  });
+
+  stream.pipe(res);
 });
 
 const dist = path.resolve(here, '../dist');

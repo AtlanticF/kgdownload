@@ -27,6 +27,8 @@ npm run build && npm start
 `GET /api/song?music_url=...` 返回 `{ code, msg, data }`，`data` 含 `name / singer / url / cover`。
 只允许 `kg.qq.com`、`kg2.qq.com`、`node.kg.qq.com` 域名，`kg2.qq.com` 的 302 跳转目标同样按白名单校验；可用 `UPSTREAM_ALLOWLIST` 环境变量覆盖。
 
+下载：`GET /api/download?music_url=...` 由服务端流式转发音频并返回 `Content-Disposition: attachment`，文件名取歌名，浏览器点击即保存。
+
 本站不托管任何歌曲，音频所有权归原作者所有。
 
 License

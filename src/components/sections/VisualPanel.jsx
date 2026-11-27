@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ArrowSquareOut, Check, Copy, WarningCircle } from '@phosphor-icons/react';
+import { Check, Copy, DownloadSimple, WarningCircle } from '@phosphor-icons/react';
 
 const DEFAULT_COVER = '/assets/images/bg-header.jpg';
 
@@ -61,7 +61,7 @@ function LoadingState() {
   );
 }
 
-function SuccessState({ song }) {
+function SuccessState({ song, musicUrl }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef(null);
 
@@ -77,6 +77,8 @@ function SuccessState({ song }) {
       setCopied(false);
     }
   }
+
+  const downloadHref = `/api/download?music_url=${encodeURIComponent(musicUrl)}`;
 
   return (
     <motion.div
@@ -96,13 +98,11 @@ function SuccessState({ song }) {
         <motion.a
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
-          href={song.url}
-          target="_blank"
-          rel="noopener noreferrer"
+          href={downloadHref}
           className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-accent/90"
         >
-          打开音频
-          <ArrowSquareOut size={17} aria-hidden="true" />
+          <DownloadSimple size={17} aria-hidden="true" />
+          下载音频
         </motion.a>
         <motion.button
           whileHover={{ scale: 1.02 }}
@@ -115,7 +115,17 @@ function SuccessState({ song }) {
           {copied ? '已复制' : '复制链接'}
         </motion.button>
       </div>
-      <p className="text-xs text-muted/70">在新标签页打开后，右键选择「另存为」</p>
+      <p className="text-xs text-muted/70">
+        也可以
+        <a
+          href={song.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mx-1 underline underline-offset-2 hover:text-accent"
+        >
+          在浏览器打开播放
+        </a>
+      </p>
     </motion.div>
   );
 }
@@ -140,7 +150,7 @@ function ErrorState({ error }) {
   );
 }
 
-export default function VisualPanel({ status, song, error }) {
+export default function VisualPanel({ status, song, error, musicUrl }) {
   const reduceMotion = useReducedMotion();
 
   return (
@@ -176,7 +186,7 @@ export default function VisualPanel({ status, song, error }) {
           {status === 'loading' ? (
             <LoadingState />
           ) : status === 'success' && song ? (
-            <SuccessState song={song} />
+            <SuccessState song={song} musicUrl={musicUrl} />
           ) : status === 'error' ? (
             <ErrorState error={error} />
           ) : (
