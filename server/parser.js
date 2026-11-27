@@ -43,6 +43,11 @@ function asText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+export function isAllowedHost(hostname, allowlist) {
+  const host = String(hostname || '').toLowerCase();
+  return allowlist.some((allowed) => allowed.trim().toLowerCase() === host);
+}
+
 export function parseSong(html) {
   const raw = extractJsonObject(html);
   if (!raw) return null;

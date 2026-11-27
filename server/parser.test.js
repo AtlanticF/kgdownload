@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractJsonObject, parseSong } from './parser.js';
+import { extractJsonObject, isAllowedHost, parseSong } from './parser.js';
 
 const wrap = (payload) => `<script>window.__DATA__ = ${payload};</script>`;
 
@@ -54,4 +54,13 @@ test('页面缺少 __DATA__ 或 detail 时返回 null', () => {
   assert.equal(parseSong('<html>页面改版了</html>'), null);
   assert.equal(parseSong(wrap('{"lang":"zh"}')), null);
   assert.equal(extractJsonObject('window.__DATA__ = {broken'), null);
+});
+
+test('域名白名单包含 kg2.qq.com，且跳转目标也按白名单校验', () => {
+  const allowlist = ['kg.qq.com', 'kg2.qq.com', 'node.kg.qq.com'];
+
+  assert.equal(isAllowedHost('kg2.qq.com', allowlist), true);
+  assert.equal(isAllowedHost('KG2.QQ.COM', allowlist), true);
+  assert.equal(isAllowedHost('kg2.qq.com.evil.com', allowlist), false);
+  assert.equal(isAllowedHost('127.0.0.1', allowlist), false);
 });

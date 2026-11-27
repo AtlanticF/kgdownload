@@ -86,7 +86,7 @@ export default function HeroForm({ status, onSubmit }) {
       </motion.form>
 
       <motion.p variants={item} className="mt-5 text-xs text-muted/70">
-        支持 App 分享链接与 PC 播放页地址
+        支持 kg.qq.com / kg2.qq.com 分享链接与播放页地址
       </motion.p>
     </motion.section>
   );
