@@ -29,7 +29,7 @@ npm run build && npm start
 
 结果面板可直接在页面内播放/暂停、拖动进度；点唱片中央切换播放。
 
-下载：`GET /api/download?music_url=...` 由服务端流式转发音频并返回 `Content-Disposition: attachment`，文件名取歌名，浏览器点击即保存。
+下载：`GET /api/download?music_url=...&format=m4a|mp3` 由服务端返回 `Content-Disposition: attachment`，文件名取歌名，浏览器点击即保存。`m4a` 直接转发上游音频，`mp3` 由服务端用 ffmpeg 实时转码成真正的 MP3。
 
 本站不托管任何歌曲，音频所有权归原作者所有。
 

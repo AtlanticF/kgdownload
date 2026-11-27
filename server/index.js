@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { isAllowedHost, parseSong, safeFilename } from './parser.js';
@@ -125,6 +126,8 @@ app.get('/api/download', async (req, res) => {
   const raw = typeof req.query.music_url === 'string' ? req.query.music_url.trim() : '';
   if (!raw) return reply(res, 202, '缺少作品链接');
 
+  const format = req.query.format === 'mp3' ? 'mp3' : 'm4a';
+
   const parseController = new AbortController();
   const parseTimer = setTimeout(() => parseController.abort(), 15000);
 
@@ -173,29 +176,82 @@ app.get('/api/download', async (req, res) => {
     return reply(res, 201, '音频暂时无法下载，请稍后重试');
   }
 
-  const filename = `${safeFilename(song.name)}.m4a`;
+  const filename = `${safeFilename(song.name)}.${format}`;
   res.status(200);
-  res.setHeader('Content-Type', audio.headers.get('content-type') || 'audio/mpeg');
-  const length = audio.headers.get('content-length');
-  if (length) res.setHeader('Content-Length', length);
+  res.setHeader(
+    'Content-Type',
+    format === 'mp3' ? 'audio/mpeg' : audio.headers.get('content-type') || 'audio/mpeg',
+  );
+  if (format === 'm4a') {
+    const length = audio.headers.get('content-length');
+    if (length) res.setHeader('Content-Length', length);
+  }
   res.setHeader(
     'Content-Disposition',
-    `attachment; filename="audio.m4a"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    `attachment; filename="audio.${format}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
   );
   res.setHeader('Cache-Control', 'no-store');
 
-  const stream = Readable.fromWeb(audio.body);
-  stream.on('end', () => clearTimeout(audioTimer));
-  stream.on('error', () => {
+  const source = Readable.fromWeb(audio.body);
+  const fail = (message) => {
     clearTimeout(audioTimer);
-    res.destroy();
-  });
-  res.on('close', () => {
-    audioController.abort();
-    clearTimeout(audioTimer);
-  });
+    if (!res.headersSent) {
+      res.status(400);
+      reply(res, 201, message);
+    } else {
+      res.destroy();
+    }
+  };
 
-  stream.pipe(res);
+  if (format === 'mp3') {
+    // 上游只给 m4a，用 ffmpeg 把音频流实时转成真正的 MP3，不落地临时文件
+    const ffmpeg = spawn('ffmpeg', [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-i',
+      'pipe:0',
+      '-map',
+      '0:a:0',
+      '-vn',
+      '-codec:a',
+      'libmp3lame',
+      '-q:a',
+      '2',
+      '-f',
+      'mp3',
+      'pipe:1',
+    ]);
+
+    ffmpeg.on('error', () => fail('转码服务不可用'));
+    ffmpeg.on('close', (code) => {
+      clearTimeout(audioTimer);
+      if (code !== 0 && !res.headersSent) {
+        res.status(400);
+        reply(res, 201, '音频转码失败');
+      }
+    });
+    source.on('error', () => {
+      ffmpeg.stdin.destroy();
+      fail('音频读取失败');
+    });
+    res.on('close', () => {
+      audioController.abort();
+      ffmpeg.kill();
+      clearTimeout(audioTimer);
+    });
+
+    source.pipe(ffmpeg.stdin);
+    ffmpeg.stdout.pipe(res);
+  } else {
+    source.on('end', () => clearTimeout(audioTimer));
+    source.on('error', () => fail('音频读取失败'));
+    res.on('close', () => {
+      audioController.abort();
+      clearTimeout(audioTimer);
+    });
+    source.pipe(res);
+  }
 });
 
 const dist = path.resolve(here, '../dist');

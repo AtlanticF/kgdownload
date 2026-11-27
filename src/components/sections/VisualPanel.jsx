@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Check, Copy, DownloadSimple, Pause, Play, WarningCircle } from '@phosphor-icons/react';
+import {
+  CaretDown,
+  Check,
+  Copy,
+  DownloadSimple,
+  Pause,
+  Play,
+  WarningCircle,
+} from '@phosphor-icons/react';
 
 const DEFAULT_COVER = '/assets/images/bg-header.jpg';
 
@@ -87,6 +95,7 @@ function LoadingState() {
 
 function SuccessState({ song, musicUrl }) {
   const [copied, setCopied] = useState(false);
+  const [format, setFormat] = useState('m4a');
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -182,16 +191,32 @@ function SuccessState({ song, musicUrl }) {
         </span>
       </div>
 
-      <div className="flex flex-wrap justify-center gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-3">
         <motion.a
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
-          href={`/api/download?music_url=${encodeURIComponent(musicUrl)}`}
+          href={`/api/download?music_url=${encodeURIComponent(musicUrl)}&format=${format}`}
           className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-accent/90"
         >
           <DownloadSimple size={17} aria-hidden="true" />
           下载音频
         </motion.a>
+        <div className="relative">
+          <select
+            value={format}
+            onChange={(event) => setFormat(event.target.value)}
+            aria-label="下载格式"
+            className="cursor-pointer appearance-none rounded-full border border-line bg-white py-3 pl-4 pr-9 text-sm text-ink transition-colors hover:border-accent/50"
+          >
+            <option value="m4a">M4A</option>
+            <option value="mp3">MP3</option>
+          </select>
+          <CaretDown
+            size={12}
+            className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted"
+            aria-hidden="true"
+          />
+        </div>
         <motion.button
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
