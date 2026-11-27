@@ -1,21 +1,45 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Check, Copy, DownloadSimple, WarningCircle } from '@phosphor-icons/react';
+import { Check, Copy, DownloadSimple, Pause, Play, WarningCircle } from '@phosphor-icons/react';
 
 const DEFAULT_COVER = '/assets/images/bg-header.jpg';
 
-function Vinyl({ cover }) {
+function formatTime(value) {
+  if (!Number.isFinite(value)) return '0:00';
+  const minutes = Math.floor(value / 60);
+  const seconds = Math.floor(value % 60);
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function Vinyl({ cover, isPlaying = false, onToggle }) {
   return (
     <div className="relative h-44 w-44 shrink-0 md:h-52 md:w-52">
       <div
-        className="vinyl absolute inset-0 rounded-full border border-white/60 bg-cover bg-center"
+        className={`vinyl absolute inset-0 rounded-full border border-white/60 bg-cover bg-center ${
+          isPlaying ? '' : '[animation-play-state:paused]'
+        }`}
         style={{ backgroundImage: `url("${cover || DEFAULT_COVER}")` }}
         aria-hidden="true"
       />
-      <div
-        className="absolute inset-[37%] rounded-full border-4 border-white/80 bg-paper"
-        aria-hidden="true"
-      />
+      {onToggle ? (
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={isPlaying ? '暂停播放' : '播放音频'}
+          className="absolute inset-[37%] grid place-items-center rounded-full border-4 border-white/80 bg-paper text-ink transition-transform hover:scale-105"
+        >
+          {isPlaying ? (
+            <Pause size={22} weight="fill" aria-hidden="true" />
+          ) : (
+            <Play size={22} weight="fill" className="ml-0.5" aria-hidden="true" />
+          )}
+        </button>
+      ) : (
+        <div
+          className="absolute inset-[37%] rounded-full border-4 border-white/80 bg-paper"
+          aria-hidden="true"
+        />
+      )}
     </div>
   );
 }
@@ -63,22 +87,49 @@ function LoadingState() {
 
 function SuccessState({ song, musicUrl }) {
   const [copied, setCopied] = useState(false);
-  const timer = useRef(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const copyTimer = useRef(null);
+  const audioRef = useRef(null);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(copyTimer.current);
+      audioRef.current?.pause();
+    },
+    [],
+  );
 
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(song.url);
       setCopied(true);
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCopied(false), 1800);
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
     }
   }
 
-  const downloadHref = `/api/download?music_url=${encodeURIComponent(musicUrl)}`;
+  function togglePlay() {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    if (audio.paused) {
+      const playing = audio.play();
+      if (playing?.catch) playing.catch(() => setIsPlaying(false));
+    } else {
+      audio.pause();
+    }
+  }
+
+  function handleSeek(event) {
+    const audio = audioRef.current;
+    if (!audio || !duration) return;
+    audio.currentTime = Number(event.target.value);
+    setCurrentTime(audio.currentTime);
+  }
 
   return (
     <motion.div
@@ -89,16 +140,53 @@ function SuccessState({ song, musicUrl }) {
       transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
       className="flex flex-col items-center gap-6 text-center"
     >
-      <Vinyl cover={song.cover} />
+      <audio
+        ref={audioRef}
+        src={song.url}
+        preload="metadata"
+        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
+        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+        onEnded={() => {
+          setIsPlaying(false);
+          setCurrentTime(0);
+        }}
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => setIsPlaying(false)}
+        onError={() => setIsPlaying(false)}
+        className="hidden"
+      />
+
+      <Vinyl cover={song.cover} isPlaying={isPlaying} onToggle={togglePlay} />
+
       <div>
         <p className="text-2xl font-semibold tracking-tight">{song.name}</p>
         <p className="mt-1 text-sm text-muted">作者 · {song.singer}</p>
       </div>
+
+      <div className="flex w-full max-w-[300px] items-center gap-3">
+        <span className="shrink-0 text-[11px] tabular-nums text-muted">
+          {formatTime(currentTime)}
+        </span>
+        <input
+          type="range"
+          min="0"
+          max={duration || 0}
+          step="0.1"
+          value={currentTime}
+          onChange={handleSeek}
+          aria-label="播放进度"
+          className="h-1 w-full cursor-pointer appearance-none rounded-full bg-line accent-accent"
+        />
+        <span className="shrink-0 text-[11px] tabular-nums text-muted">
+          {formatTime(duration)}
+        </span>
+      </div>
+
       <div className="flex flex-wrap justify-center gap-3">
         <motion.a
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
-          href={downloadHref}
+          href={`/api/download?music_url=${encodeURIComponent(musicUrl)}`}
           className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-accent/90"
         >
           <DownloadSimple size={17} aria-hidden="true" />
@@ -116,14 +204,14 @@ function SuccessState({ song, musicUrl }) {
         </motion.button>
       </div>
       <p className="text-xs text-muted/70">
-        也可以
+        点击唱片中央播放或暂停 · 也可
         <a
           href={song.url}
           target="_blank"
           rel="noopener noreferrer"
           className="mx-1 underline underline-offset-2 hover:text-accent"
         >
-          在浏览器打开播放
+          在浏览器打开
         </a>
       </p>
     </motion.div>
