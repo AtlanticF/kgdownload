@@ -1,0 +1,29 @@
+# 启动：docker compose up -d --build
+# 访问：http://localhost:8080/
+# 日志：docker compose logs -f web
+# 停止：docker compose down
+services:
+  web:
+    build: .
+    image: kgdownload/modern:local
+    container_name: kgdownload-web
+    ports:
+      - "8080:8080"
+    environment:
+      NODE_ENV: production
+      # 解析接口只允许这些域名，防止任意 URL 被当内网探针
+      # UPSTREAM_ALLOWLIST: kg.qq.com,node.kg.qq.com
+      # 若宿主机必须走代理且代理在容器可达，可放开下面几行（Node fetch 不自动读代理，需自行配置）
+      # HTTPS_PROXY: http://host.docker.internal:7890
+      # HTTP_PROXY: http://host.docker.internal:7890
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped

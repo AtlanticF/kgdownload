@@ -1,9 +1,33 @@
+# kgdownload（声集）
 
+全民K歌作品音频解析。React 19 + Vite + Tailwind CSS 前端，Node.js + Express API，**不再依赖 PHP**。
 
-# kgdownload
-全民K歌下载
+## 运行
 
-全民K歌下载
+```bash
+docker compose up -d --build
+# 打开 http://localhost:8080/
+docker compose logs -f web
+docker compose down
+```
+
+依赖全部由容器提供，宿主机不需要安装 Node.js 或 npm。
+
+## 本地开发（需要 Node.js 22+）
+
+```bash
+npm install
+npm test          # 解析逻辑单元测试
+npm run dev       # http://localhost:5173，/api 自动代理到 8080
+npm run build && npm start
+```
+
+## 接口
+
+`GET /api/song?music_url=...` 返回 `{ code, msg, data }`，`data` 含 `name / singer / url / cover`。
+只允许 `kg.qq.com` 与 `node.kg.qq.com` 域名，避免接口被当作内网探针；可用 `UPSTREAM_ALLOWLIST` 环境变量覆盖。
+
+本站不托管任何歌曲，音频所有权归原作者所有。
 
 License
 ------------
